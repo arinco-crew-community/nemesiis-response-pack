@@ -1,0 +1,19 @@
+// Azure Resource Graph: App Service / Functions by platform, plus AKS Windows node pools.
+resources
+| where type =~ 'microsoft.web/sites'
+| extend platform = case(kind has 'linux', 'Linux (not affected)',
+                         kind has 'container', 'Windows custom container (customer rebuild)',
+                         isnotempty(tostring(properties.hostingEnvironmentProfile.id)), 'Windows on ASE (confirm with Microsoft)',
+                         'Windows built-in (Microsoft patches platform)')
+| project resourceType = 'AppService', subscriptionId, resourceGroup, name, platform, appKind = tostring(kind),
+          publicNetworkAccess = tostring(properties.publicNetworkAccess), id
+| union (
+    resources
+    | where type =~ 'microsoft.containerservice/managedclusters'
+    | mv-expand pool = properties.agentPoolProfiles
+    | where tostring(pool.osType) =~ 'Windows'
+    | project resourceType = 'AKS Windows node pool', subscriptionId, resourceGroup, name = strcat(name, '/', tostring(pool.name)),
+              platform = strcat('Windows nodes: ', tostring(pool.osSKU), ' (customer rebuilds ASP.NET images)'),
+              appKind = tostring(pool.vmSize), publicNetworkAccess = '', id
+  )
+| order by platform asc

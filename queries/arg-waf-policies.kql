@@ -1,0 +1,26 @@
+// Azure Resource Graph: Front Door and Application Gateway WAF policies with mode, rulesets, custom-rule names and CVE-2026-142748 indicators.
+resources
+| where type in~ ('microsoft.network/frontdoorwebapplicationfirewallpolicies',
+                  'microsoft.network/applicationgatewaywebapplicationfirewallpolicies')
+| extend platform = iff(type =~ 'microsoft.network/frontdoorwebapplicationfirewallpolicies', 'FrontDoor', 'AppGateway')
+| extend customRules = coalesce(properties.customRules.rules, properties.customRules)
+| extend rulesText = tostring(properties.customRules)
+| extend links = iff(platform == 'FrontDoor',
+                     coalesce(array_length(properties.securityPolicyLinks), 0) + coalesce(array_length(properties.frontendEndpointLinks), 0),
+                     coalesce(array_length(properties.applicationGateways), 0) + coalesce(array_length(properties.httpListeners), 0) + coalesce(array_length(properties.pathBasedRules), 0) + coalesce(array_length(properties.applicationGatewayForContainers), 0))
+| extend ruleNames = extract_all(@'"name"\s*:\s*"([^"]+)"', rulesText)
+| extend cveRuleByName = tostring(ruleNames) contains '142748'
+| extend cveRuleByPattern = rulesText contains '201[cd]|ff02'
+| extend cveRulePresent = cveRuleByName or cveRuleByPattern
+| project subscriptionId, resourceGroup, name, platform,
+          sku = tostring(sku.name),
+          mode = tostring(properties.policySettings.mode),
+          managedRuleSets = tostring(properties.managedRules.managedRuleSets),
+          linkedResources = links,
+          cveRuleByName,
+          cveRuleByPattern,
+          cveRulePresent,
+          customRuleCount = array_length(customRules),
+          ruleNames,
+          id
+| order by cveRuleByName asc, linkedResources desc

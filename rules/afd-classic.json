@@ -1,0 +1,21 @@
+{
+  "name": "CVE2026142748AFDCLASSIC",
+  "priority": 15,
+  "ruleType": "MatchRule",
+  "action": "Block",
+  "matchConditions": [
+    {
+      "matchVariable": "RequestUri",
+      "operator": "RegEx",
+      "negateCondition": false,
+      "transforms": [
+        "UrlDecode",
+        "Lowercase"
+      ],
+      "matchValue": [
+        "([\"\\x93\\x94]|\u201c|\u201d|\uff02|%u(0022|201[cd]|ff02))\\s*(,|\uff0c|%u(002|ff0)c)\\s*(\\d|\\xef\\xbc[\\x90-\\x99]|%u(003|ff1)\\d)+(u|%u00[57]5)?([sil%&]|%u00([46][9c]|[57]3|2[56]))?\\s*(\\)|\\xef\\xbc\\x89|%u(002|ff0)9)\\s*([\\0\\r\\n]|\\xc2?\\x85|\\xe2\\x80[\\xa8\\xa9]|%u(000[0ad]|0085|202[89]))"
+      ]
+    }
+  ],
+  "enabledState": "Enabled"
+}

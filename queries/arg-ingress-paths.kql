@@ -1,0 +1,27 @@
+// Azure Resource Graph: internet ingress paths that may front Windows/IIS workloads.
+// App Gateways (with WAF policy link), Front Door profiles and public load balancers.
+resources
+| where type =~ 'microsoft.network/applicationgateways'
+| extend sku = tostring(properties.sku.tier),
+         wafPolicy = tostring(properties.firewallPolicy.id),
+         legacyWafEnabled = tobool(properties.webApplicationFirewallConfiguration.enabled),
+         backends = array_length(properties.backendAddressPools)
+| project kind = 'AppGateway', id, name, subscriptionId, resourceGroup, sku, wafPolicy, legacyWafEnabled, backends
+| union (
+    resources
+    | where type =~ 'microsoft.cdn/profiles' and tostring(sku.name) has 'AzureFrontDoor'
+    | project kind = 'FrontDoor', id, name, subscriptionId, resourceGroup, sku = tostring(sku.name)
+  )
+| union (
+    resources
+    | where type =~ 'microsoft.network/frontdoors'
+    | project kind = 'FrontDoorClassic', id, name, subscriptionId, resourceGroup, sku = 'Classic'
+  )
+| union (
+    resources
+    | where type =~ 'microsoft.network/loadbalancers'
+    | mv-expand fe = properties.frontendIPConfigurations
+    | where isnotempty(fe.properties.publicIPAddress.id)
+    | summarize by kind = 'PublicLoadBalancer', id, name, subscriptionId, resourceGroup, sku = tostring(sku.name)
+  )
+// Gateways with legacyWafEnabled = true and no wafPolicy cannot take custom rules until migrated to a WAF policy.

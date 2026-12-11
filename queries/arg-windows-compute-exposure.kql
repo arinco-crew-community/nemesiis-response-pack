@@ -1,0 +1,35 @@
+// Azure Resource Graph: Windows VMs and Azure Arc machines, with any directly attached public IP.
+// Use to build the server inventory and the "internet-facing first" priority list.
+// Machines behind a load balancer, App Gateway, Front Door or firewall DNAT show no public IP here:
+// check those paths separately (arg-ingress-paths.kql).
+resources
+| where type =~ 'microsoft.compute/virtualmachines'
+| where tostring(properties.storageProfile.osDisk.osType) =~ 'Windows'
+| extend nicIds = properties.networkProfile.networkInterfaces
+| mv-expand nic = nicIds
+| extend nicId = tolower(tostring(nic.id))
+| join kind=leftouter (
+    resources
+    | where type =~ 'microsoft.network/networkinterfaces'
+    | mv-expand ipc = properties.ipConfigurations
+    | project nicId = tolower(id), publicIpId = tolower(tostring(ipc.properties.publicIPAddress.id)), privateIp = tostring(ipc.properties.privateIPAddress)
+  ) on nicId
+| join kind=leftouter (
+    resources
+    | where type =~ 'microsoft.network/publicipaddresses'
+    | project publicIpId = tolower(id), publicIp = tostring(properties.ipAddress)
+  ) on publicIpId
+| summarize publicIps = make_set_if(publicIp, isnotempty(publicIp)), privateIps = make_set(privateIp)
+    by id, name, subscriptionId, resourceGroup, location,
+       os = strcat(tostring(properties.storageProfile.imageReference.offer), ' ', tostring(properties.storageProfile.imageReference.sku)),
+       power = tostring(properties.extended.instanceView.powerState.code)
+| extend source = 'AzureVM', internetFacing = array_length(publicIps) > 0
+| union (
+    resources
+    | where type =~ 'microsoft.hybridcompute/machines'
+    | where tostring(properties.osType) =~ 'windows'
+    | project id, name, subscriptionId, resourceGroup, location,
+              os = tostring(properties.osName), power = tostring(properties.status),
+              publicIps = dynamic([]), privateIps = dynamic([]), source = 'Arc', internetFacing = bool(null)
+  )
+| order by internetFacing desc, name asc

@@ -1,0 +1,3 @@
+SubscriptionId,ResourceGroup,PolicyName,Platform,ResourceId,Deploy,PriorityOverride
+00000000-0000-0000-0000-000000000000,rg-network-prd,afd-waf-prd,FrontDoor,/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-network-prd/providers/Microsoft.Network/FrontDoorWebApplicationFirewallPolicies/afd-waf-prd,No,
+00000000-0000-0000-0000-000000000000,rg-network-prd,agw-waf-prd,AppGateway,/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-network-prd/providers/Microsoft.Network/ApplicationGatewayWebApplicationFirewallPolicies/agw-waf-prd,No,12

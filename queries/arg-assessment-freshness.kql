@@ -1,0 +1,27 @@
+// Azure Resource Graph: every Windows VM and Arc server, with its latest Azure Update Manager assessment.
+resources
+| where type =~ 'microsoft.compute/virtualmachines'
+| where tostring(properties.storageProfile.osDisk.osType) =~ 'Windows'
+| project machineId = tolower(id), machineName = name, subscriptionId, resourceGroup, source = 'AzureVM'
+| union (
+    resources
+    | where type =~ 'microsoft.hybridcompute/machines'
+    | where tostring(properties.osType) =~ 'Windows'
+    | project machineId = tolower(id), machineName = name, subscriptionId, resourceGroup, source = 'Arc'
+)
+| join kind=leftouter (
+    patchassessmentresources
+    | where type in~ ('microsoft.compute/virtualmachines/patchassessmentresults',
+                      'microsoft.hybridcompute/machines/patchassessmentresults')
+    | extend machineId = replace_regex(tolower(id), '/patchassessmentresults/.*$', '')
+    | project machineId,
+              lastAssessed = todatetime(properties.lastModifiedDateTime),
+              status = tostring(properties.status),
+              rebootPending = tobool(properties.rebootPending),
+              criticalAndSecurity = toint(properties.availablePatchCountByClassification.critical) + toint(properties.availablePatchCountByClassification.security)
+    | summarize arg_max(lastAssessed, status, rebootPending, criticalAndSecurity) by machineId
+) on machineId
+| extend assessmentStatus = iff(isnull(lastAssessed), 'Missing', iff(lastAssessed < datetime(2026-12-09), 'Stale', 'Current'))
+| extend stale = assessmentStatus != 'Current'
+| project machineId, machineName, subscriptionId, resourceGroup, source, lastAssessed, assessmentStatus, status, rebootPending, criticalAndSecurity, stale
+| order by stale desc, lastAssessed asc

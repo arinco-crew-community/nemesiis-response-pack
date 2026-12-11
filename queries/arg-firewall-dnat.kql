@@ -1,0 +1,27 @@
+// Azure Resource Graph: DNAT rules from Firewall Policy rule groups and classic Azure Firewalls.
+// Returns all destination ports. Use destinationAddresses and the firewall's public IPs to confirm exposure.
+let policyDnat = resources
+| where type =~ 'microsoft.network/firewallpolicies/rulecollectiongroups'
+| mv-expand rc = properties.ruleCollections limit 2000
+| where tostring(rc.ruleCollectionType) =~ 'FirewallPolicyNatRuleCollection'
+| mv-expand r = rc.rules limit 2000
+| project kind = 'FirewallPolicyDNAT', sourceResourceId = tostring(id), firewallResourceId = '',
+          firewallPolicyId = extract(@'(?i)^(.*?/firewallpolicies/[^/]+)', 1, tostring(id)),
+          firewallName = '', ruleCollection = tostring(rc.name), ruleName = tostring(r.name),
+          subscriptionId = tostring(subscriptionId), resourceGroup = tostring(resourceGroup),
+          protocols = tostring(r.ipProtocols), destinationAddresses = tostring(r.destinationAddresses),
+          destinationPorts = tostring(r.destinationPorts), translatedAddress = tostring(r.translatedAddress),
+          translatedFqdn = tostring(r.translatedFqdn), translatedPort = tostring(r.translatedPort);
+let classicDnat = resources
+| where type =~ 'microsoft.network/azurefirewalls'
+| mv-expand rc = properties.natRuleCollections limit 2000
+| where tostring(rc.properties.action.type) =~ 'Dnat'
+| mv-expand r = rc.properties.rules limit 2000
+| project kind = 'ClassicAzureFirewallDNAT', sourceResourceId = tostring(id), firewallResourceId = tostring(id),
+          firewallPolicyId = '', firewallName = tostring(name), ruleCollection = tostring(rc.name), ruleName = tostring(r.name),
+          subscriptionId = tostring(subscriptionId), resourceGroup = tostring(resourceGroup),
+          protocols = tostring(r.protocols), destinationAddresses = tostring(r.destinationAddresses),
+          destinationPorts = tostring(r.destinationPorts), translatedAddress = tostring(r.translatedAddress),
+          translatedFqdn = tostring(r.translatedFqdn), translatedPort = tostring(r.translatedPort);
+union policyDnat, classicDnat
+| order by subscriptionId, resourceGroup, firewallName, ruleCollection, ruleName

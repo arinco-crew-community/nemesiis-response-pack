@@ -1,0 +1,2 @@
+# Scan inventories, policy backups and deployment evidence can contain customer infrastructure details.
+/output/

@@ -1,0 +1,14 @@
+// Azure Resource Graph: machines whose latest Azure Update Manager assessment still lists a
+// CVE-2026-142748 fix KB as missing. Run an on-demand assessment first so results are current.
+let fixKbs = dynamic(['5137282','KB5137282','5137284','KB5137284','5137285','KB5137285','5137287','KB5137287','5137288','KB5137288','5137289','KB5137289','5137290','KB5137290','5137295','KB5137295','5137297','KB5137297','5137299','KB5137299','5134786','KB5134786','5138063','KB5138063']);
+patchassessmentresources
+| where type in~ ('microsoft.compute/virtualmachines/patchassessmentresults/softwarepatches',
+                  'microsoft.hybridcompute/machines/patchassessmentresults/softwarepatches')
+| extend kb = tostring(properties.kbId)
+| where kb in (fixKbs)
+| extend machineId = replace_regex(tolower(id), '/patchassessmentresults/.*$', '')
+| project machineId, kb, patchName = tostring(properties.patchName),
+          classifications = tostring(properties.classifications),
+          rebootBehavior = tostring(properties.rebootBehavior),
+          lastAssessed = todatetime(properties.lastModifiedDateTime)
+| order by machineId asc
